@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diozionario</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,700;1,8..60,400;1,8..60,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4ecdd;--paper:#fffaf0;--ink:#1d1a2b;--soft:#5c5670;--red:#b8321f;--blue:#1f4e8c;--green:#1f6b4a;--plum:#6d2e72}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif;padding:0 0 60px}
+header{background:var(--ink);color:#fdf6e6;padding:calc(34px + env(safe-area-inset-top)) 22px 30px;border-bottom:8px solid var(--red)}
+.wrap{max-width:620px;margin:0 auto}
+h1{font:italic 700 46px/1 'Source Serif 4',Georgia,serif;margin:0 0 10px}
+h1 span{color:#ff7a5c}
+header p{margin:0;color:#d9d2e8}
+main{padding:22px 18px 0}
+.label{font-weight:700;font-size:14px;color:var(--soft);margin:18px 0 8px}
+input{width:100%;font:italic 400 22px 'Source Serif 4',Georgia,serif;padding:14px 16px;border:2px solid var(--ink);border-radius:14px;background:var(--paper);color:var(--ink)}
+button{font:700 16px 'Atkinson Hyperlegible',system-ui,sans-serif;cursor:pointer;border:2px solid var(--ink);border-radius:14px;padding:12px 14px;background:var(--paper);color:var(--ink)}
+button:active{transform:translateY(2px)}
+button:disabled{opacity:.45}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.src{font-size:14px;padding:11px 4px}
+.src.on{background:var(--ink);color:#fdf6e6}
+.pos{color:#fff;border:0;padding:18px 8px;font-size:18px;box-shadow:0 4px 0 rgba(29,26,43,.35)}
+.pos[data-pos=""]{background:var(--red)}.pos[data-pos=sostantivo]{background:var(--blue)}
+.pos[data-pos=verbo]{background:var(--green)}.pos[data-pos=aggettivo]{background:var(--plum)}
+#status{min-height:26px;margin:12px 0;text-align:center;color:var(--soft)}
+#status.error{color:var(--red);font-weight:700}
+#card{display:none;background:var(--paper);border:2px solid var(--ink);border-radius:18px;padding:22px;box-shadow:8px 8px 0 var(--ink)}
+#card.on{display:block}
+#cardWord{font:700 32px/1.15 'Source Serif 4',Georgia,serif;margin:0 0 10px;overflow-wrap:anywhere}
+#cardDef{font:400 22px/1.5 'Source Serif 4',Georgia,serif;margin:0}
+#cardLemma{font-style:italic;color:var(--red)}
+#cardSrc{font-size:14px;color:var(--soft);margin:14px 0 0}
+h2{display:flex;justify-content:space-between;align-items:center;font:italic 700 26px 'Source Serif 4',Georgia,serif;border-bottom:3px solid var(--ink);padding-bottom:8px;margin:38px 0 0}
+h2 button{font-size:14px;padding:8px 12px}
+.item{display:flex;gap:10px;align-items:flex-start;padding:14px 0;border-bottom:1px solid #c9bda4}
+.item p{flex:1;margin:0;font:400 18px/1.45 'Source Serif 4',Georgia,serif;cursor:pointer}
+.item button{padding:4px 12px;font-size:18px}
+.empty{color:var(--soft)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Diozionario<span>.</span></h1>
+<p>La tua parola con la definizione di un'altra.</p>
+</div></header>
+<main class="wrap">
+<div class="label">Definiendum</div>
+<input id="definiendum" placeholder="esistere" autocomplete="off">
+<div class="two"><button id="randomWordBtn">Parola casuale</button><button id="clearBtn">Cancella</button></div>
+<div class="label">Dizionario</div>
+<div class="three">
+<button class="src" data-src="wiki">Wikizionario</button>
+<button class="src" data-src="tom">Tommaseo</button>
+<button class="src" data-src="traina">Traina</button>
+<button class="src" data-src="panzini">Panzini</button>
+<button class="src on" data-src="all">Tutti</button>
+</div>
+<div class="label">Definizione</div>
+<div class="two">
+<button class="pos" data-pos="">Casuale</button>
+<button class="pos" data-pos="sostantivo">Sostantivi</button>
+<button class="pos" data-pos="verbo">Verbi</button>
+<button class="pos" data-pos="aggettivo">Aggettivi</button>
+</div>
+<p id="status" aria-live="polite"></p>
+<section id="card">
+<div id="cardWord"></div>
+<p id="cardDef"><span id="cardText"></span> <span id="cardLemma"></span></p>
+<p id="cardSrc"></p>
+<div class="two"><button id="copyWithSource">Copia con lemma</button><button id="copyClean">Copia senza lemma</button></div>
+</section>
+<h2>Storico <button id="clearHistory">Svuota</button></h2>
+<div id="historyList"></div>
+</main>
+<script>
+const API = 'https://it.wiktionary.org/w/api.php';
+const TOM = 'https://api.tommaseobellini.it/api';
+const STORAGE_KEY = 'definizioni-innestate-storico';
+const CATEGORIES = {
+  sostantivo: 'Categoria:Sostantivi in italiano',
+  verbo: 'Categoria:Verbi in italiano',
+  aggettivo: 'Categoria:Aggettivi in italiano',
+};
+const POS_KEYS = Object.keys(CATEGORIES);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// Ogni richiesta ha un tempo massimo: l'app non resta mai appesa.
+async function getJSON(url) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 9000);
+  try {
+    const res = await window.fetch(url, { signal: c.signal });
+    if (!res.ok) throw new Error(res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+const fetch = async url => { const d = await getJSON(url); return { json: async () => d }; };
+
+const INFLECTED_FORM_PATTERN = /^(prima|seconda|terza)\s+persona|participio\s+(passato|presente)|gerundio|plurale\s+(di|femminile)|femminile\s+(di|plurale|singolare)|maschile\s+(di|plurale|singolare)|singolare\s+(di|maschile|femminile)|forma\s+flessa|voce\s+(verbale\s+)?del\s+verbo|imperativo\s+(di|singolare|plurale)|congiuntivo\s+(di|presente|imperfetto)|condizionale\s+(di|presente)|indicativo\s+(di|presente|imperfetto|futuro)|comparativo\s+di|superlativo\s+di/i;
+
+function stripWikitext(s) {
+  let t = s;
+  for (let i = 0; i < 6; i++) {
+    const before = t;
+    t = t.replace(/\{\{[^{}]*\}\}/g, '');
+    if (t === before) break;
+  }
+  t = t.replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1');
+  t = t.replace(/\[\[([^\]]*)\]\]/g, '$1');
+  t = t.replace(/'''([^']*)'''/g, '$1');
+  t = t.replace(/''([^']*)''/g, '$1');
+  t = t.replace(/<[^>]+>/g, '');
+  t = t.replace(/\s{2,}/g, ' ').trim();
+  return t;
+}
+
+function extractItalianDefinitions(wikitext) {
+  const secMatch = wikitext.match(/\{\{-it-\}\}[\s\S]*?(?=\n==[^=]|\n\{\{-\w\w-\}\}|$)/);
+  const section = secMatch ? secMatch[0] : wikitext;
+  const defs = [];
+  for (const line of section.split('\n')) {
+    const m = line.match(/^#{1,2}(?!\s*[:*])\s*(.+)/);
+    if (!m) continue;
+    const cleaned = stripWikitext(m[1]);
+    if (cleaned.length < 6) continue;
+    if (INFLECTED_FORM_PATTERN.test(cleaned)) continue;
+    defs.push(cleaned);
+  }
+  return defs;
+}
+
+const LETTERS = 'abcdefgilmnoprstuvz';
+function distinctRandomLetters(n) {
+  const pool = LETTERS.split('');
+  const picked = [];
+  while (picked.length < n && pool.length > 0) {
+    const i = Math.floor(Math.random() * pool.length);
+    picked.push(pool.splice(i, 1)[0]);
+  }
+  return picked;
+}
+
+// Prende un piccolo blocco di lemmi a partire da un punto specifico dell'alfabeto.
+async function fetchCategoryBlock(pos, prefix) {
+  const cat = CATEGORIES[pos];
+  const url = `${API}?action=query&list=categorymembers` +
+    `&cmtitle=${encodeURIComponent(cat)}` +
+    `&cmnamespace=0&cmlimit=12&cmtype=page` +
+    (prefix ? `&cmstartsortkeyprefix=${prefix}` : '') +
+    `&format=json&origin=*`;
+  const res = await fetch(url);
+  const data = await res.json();
+  const members = data.query && data.query.categorymembers;
+  if (!members) return [];
+  return members.map(m => m.title).filter(t => /^[a-zàèéìòùA-Z'-]+$/.test(t));
+}
+
+// Pesca da PIÙ lettere iniziali, tutte diverse tra loro, in parallelo — così il
+// campione non può mai restare raggruppato su una manciata di lettere vicine.
+async function fetchCategoryTitles(pos) {
+  const letters = distinctRandomLetters(8);
+  const blocks = await Promise.all(letters.map(l => fetchCategoryBlock(pos, l).catch(() => [])));
+  let titles = [...new Set(blocks.flat())];
+  if (titles.length === 0) {
+    titles = await fetchCategoryBlock(pos, null); // ultimo ripiego: dall'inizio della categoria
+  }
+  return titles;
+}
+
+// Scarica in UNA sola richiesta il testo di molte voci insieme.
+async function fetchManyWikitexts(titles) {
+  if (titles.length === 0) return [];
+  const url = `${API}?action=query&titles=${encodeURIComponent(titles.join('|'))}` +
+    `&prop=revisions&rvprop=content&rvslots=main&format=json&origin=*`;
+  const res = await fetch(url);
+  const data = await res.json();
+  const pages = data.query && data.query.pages;
+  if (!pages) return [];
+  const out = [];
+  for (const page of Object.values(pages)) {
+    if (!page.revisions) continue;
+    const slots = page.revisions[0].slots;
+    const text = slots && slots.main ? slots.main['*'] : null;
+    if (text) out.push({ title: page.title, wikitext: text });
+  }
+  return out;
+}
+
+// ---------- Tommaseo-Bellini ----------
+const ENTITIES = { amp:'&', quot:'"', apos:"'", lt:'<', gt:'>', nbsp:' ', agrave:'à', egrave:'è', eacute:'é', igrave:'ì', ograve:'ò', ugrave:'ù', Egrave:'È' };
+function plain(html) {
+  return html.replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&(\w+);/g, (m, n) => ENTITIES[n] || m)
+    .replace(/\s+/g, ' ')
+    .replace(/ ([.,;:!?)\]])/g, '$1').trim();
+}
+
+const MARKS = [
+  ['sostantivo', /(?:^|[\s.\]])(?:S\.\s?(?:com\.\s?)?[mf]\.|Sost\.(?:\s?(?:masc|femm|[mf])\.)?)/],
+  ['verbo', /(?:^|[\s.\]])V\.\s?(?:a\.|n\.(?:\s?(?:ass|pass)\.)?|att\.|intr\.|rifl\.|recipr\.|impers\.)/],
+  ['aggettivo', /(?:^|[\s.\]])(?:Agg\.|Add\.)/],
+];
+
+// Restituisce { pos, def } oppure null se la voce non ha sigla o definizione pulita.
+function parseTommaseo(html) {
+  const text = plain(html).replace(/^\s*\[\d+\.\d+\]\s*/, '');
+  const head = text.slice(0, 220);
+  let best = null;
+  for (const [pos, re] of MARKS) {
+    const m = head.match(re);
+    if (m && (!best || m.index < best.index)) best = { pos, index: m.index, end: m.index + m[0].length };
+  }
+  if (!best) return null;
+
+  let rest = text.slice(best.end);
+  // via sigle dei compilatori, note tra parentesi iniziali e altre indicazioni grammaticali
+  const lead = /^(?:\s|[,;:.\-–—†‖|*]|\[[^\]]{0,25}\]|\([^)]{0,40}\)|(?:e )?(?:S\.|Sost\.|Agg\.|Add\.|V\.)\s?(?:[mfan]\.)?|(?:ass|pass|com|pl|sing|partic|superl|dim|T|M)\.)+/;
+  rest = rest.replace(lead, '');
+  // via l'eventuale etimologia iniziale
+  for (let i = 0; i < 3; i++) {
+    rest = rest.replace(/^(?:Dal(?:l[ao'’])?\s|Da\s|Voce\s|Aff\.\s|Lat\.|Gr\.|T\.\s)[^\[\(]*?[A-Za-zàèéìòù]{4,}\.\s+(?=[A-ZÈÀ\[(])/, '').replace(lead, '');
+  }
+  // la definizione finisce dove cominciano citazioni, sigle o rimandi
+  const stops = [
+    /\s?[\[(]/,
+    /\.\s+(?=[A-ZÈÀ][A-Za-zàèéìòù]{0,9}\.\s?(?:[A-Z][A-Za-z]{0,9}\.|\d))/,
+    /\s(?=[A-ZÈÀ][a-z]{0,8}\.\s(?:[A-Z][a-z]{0,8}\.\s)?\d)/,
+    /[.:]\s+(?=[A-ZÈÀ‖†\-–—])/,
+  ];
+  let cut = rest.length;
+  for (const re of stops) {
+    const m = rest.match(re);
+    if (m && m.index < cut) cut = m.index;
+  }
+  let def = rest.slice(0, cut).replace(/[\s:;,\-–—‖†]+$/, '').replace(/\.$/, '');
+  if (def.length < 8 || def.length > 320 || !/[a-zàèéìòù]{3}/.test(def) || /^(V|Vedi)\b/.test(def)) return null;
+  return { pos: best.pos, def: def + '.' };
+}
+
+let tomMax = 0;
+// Trova quante voci ha il dizionario (una volta sola, poi resta memorizzato).
+async function getTomMax() {
+  if (tomMax) return tomMax;
+  try { tomMax = +localStorage.getItem('tommaseo-max') || 0; } catch (e) {}
+  if (tomMax) return tomMax;
+  let lo = 1000, hi = 400000;
+  while (hi - lo > 500) {
+    const mid = Math.floor((lo + hi) / 2);
+    const d = await getJSON(`${TOM}/items?Page=${mid}&Size=1`);
+    if (d.items && d.items.length) lo = mid; else hi = mid;
+  }
+  tomMax = lo;
+  try { localStorage.setItem('tommaseo-max', tomMax); } catch (e) {}
+  return tomMax;
+}
+
+async function fillTommaseo(pos) {
+  const max = await getTomMax();
+  for (let round = 0; round < 8 && pool['tom-' + pos].length === 0; round++) {
+    await Promise.all(Array.from({ length: 10 }, async () => {
+      try {
+        const id = 50 + Math.floor(Math.random() * (max - 50));
+        const t = await getJSON(`${TOM}/text?id=${id}&html=true`);
+        const p = t.text && parseTommaseo(t.text);
+        if (!p) return;
+        const info = await getJSON(`${TOM}/item/${id}`);
+        const lemma = info.item && info.item.lemma;
+        if (lemma) pool['tom-' + p.pos].push({ lemma, definizione: p.def, diz: 'Tommaseo' });
+      } catch (e) {}
+    }));
+  }
+}
+
+// ---------- Wikisource: Traina e Panzini ----------
+const WS = 'https://it.wikisource.org/w/api.php';
+const BOOKS = {
+  traina: { prefix: 'Nuovo vocabolario siciliano-italiano/', nome: 'Traina' },
+  panzini: { prefix: 'Dizionario moderno (Panzini)/', nome: 'Panzini' },
+};
+const pageLists = {};
+async function bookPages(src) {
+  if (!pageLists[src]) {
+    const d = await getJSON(`${WS}?action=query&list=allpages&apnamespace=0&aplimit=500&apprefix=${encodeURIComponent(BOOKS[src].prefix)}&format=json&origin=*`);
+    const list = d.query.allpages.map(x => x.title);
+    if (!list.length) throw new Error('nessuna pagina');
+    pageLists[src] = list;
+  }
+  return pageLists[src];
+}
+
+function shorten(t, max) {
+  if (t.length <= max) return t;
+  const part = t.slice(0, max);
+  const stop = part.lastIndexOf('. ');
+  return stop > 60 ? part.slice(0, stop + 1) : part.slice(0, part.lastIndexOf(' ')) + '…';
+}
+
+// Sigle del Traina, in minuscolo. "V." maiuscolo vuol dire "vedi" e viene ignorato.
+const TRAINA_MARKS = [
+  ['sostantivo', /(?:^|[\s.])(?:s\.\s?[mf]\.|sm\.|sf\.|sost\.)/],
+  ['verbo', /(?:^|[\s.])v\.\s?(?:a\.|n\.(?:\s?(?:ass|pass)\.)?|intr\.|rifl\.|att\.)/],
+  ['aggettivo', /(?:^|[\s.])(?:agg\.|add\.)/],
+];
+function parseTraina(text) {
+  let best = null;
+  for (const [pos, re] of TRAINA_MARKS) {
+    const m = text.slice(0, 90).match(re);
+    if (m && (!best || m.index < best.index)) best = { pos, index: m.index, end: m.index + m[0].length };
+  }
+  if (!best) return null;
+  let def = text.slice(best.end)
+    .split(/\|\||‖|P\.\s?(?:pass|pres)\./)[0]
+    .replace(/^(?:[\s,;:.]|(?:e )?(?:s\.\s?[mf]\.|agg\.|add\.|pl\.))+/, '')
+    .replace(/[\s;:,]+$/, '');
+  if (def.length < 4 || /^V\.|^Vedi\b/.test(def)) return null;
+  return { pos: best.pos, def: shorten(def, 300) };
+}
+function parsePanzini(text) {
+  const def = text.replace(/^[\s:.,)]+/, '').trim();
+  if (def.length < 12 || /^V\./.test(def)) return null;
+  return { pos: 'casuale', def: shorten(def, 300) };
+}
+
+async function fillBook(src, pos) {
+  const pages = [...await bookPages(src)];
+  const parse = src === 'traina' ? parseTraina : parsePanzini;
+  for (let round = 0; round < 3 && !pool[src + '-' + pos].length && pages.length; round++) {
+    const chosen = Array.from({ length: Math.min(3, pages.length) }, () => pages.splice(Math.floor(Math.random() * pages.length), 1)[0]);
+    await Promise.all(chosen.map(async page => {
+      try {
+        const d = await getJSON(`${WS}?action=parse&page=${encodeURIComponent(page)}&prop=text&format=json&origin=*`);
+        const doc = new DOMParser().parseFromString(d.parse.text['*'], 'text/html');
+        const found = {};
+        for (const p of doc.querySelectorAll('p')) {
+          const bold = p.querySelector('b');
+          const all = p.textContent.replace(/\s+/g, ' ').trim();
+          if (!bold) continue;
+          const head = bold.textContent.replace(/\s+/g, ' ').trim();
+          if (!head || head.length > 60 || !all.startsWith(head)) continue;
+          const r = parse(all.slice(head.length));
+          if (!r) continue;
+          (found[r.pos] = found[r.pos] || []).push({ lemma: head.replace(/[\s.:,;]+$/, ''), definizione: r.def, diz: BOOKS[src].nome });
+        }
+        // poche voci per pagina, così le iniziali restano varie
+        for (const k in found) pool[src + '-' + k].push(...found[k].sort(() => Math.random() - 0.5).slice(0, 4));
+      } catch (e) {}
+    }));
+  }
+  pool[src + '-' + pos].sort(() => Math.random() - 0.5);
+}
+
+// ---------- serbatoio ----------
+const pool = {};
+const pending = {};
+for (const s of ['wiki', 'tom', 'traina']) for (const p of POS_KEYS) pool[s + '-' + p] = [];
+pool['panzini-casuale'] = [];
+
+async function fillWiki(pos) {
+  const titles = await fetchCategoryTitles(pos);
+  const subset = titles.sort(() => Math.random() - 0.5).slice(0, 50);
+  for (const { title, wikitext } of await fetchManyWikitexts(subset)) {
+    const defs = extractItalianDefinitions(wikitext);
+    if (defs.length) pool['wiki-' + pos].push({ lemma: title, definizione: pick(defs), diz: 'Wikizionario' });
+  }
+  pool['wiki-' + pos].sort(() => Math.random() - 0.5);
+}
+
+// Se un rifornimento è già in corso lo si aspetta: nessun clic a vuoto.
+function refill(src, pos) {
+  const key = src + '-' + pos;
+  if (!pending[key]) {
+    pending[key] = (src === 'wiki' ? fillWiki(pos) : src === 'tom' ? fillTommaseo(pos) : fillBook(src, pos))
+      .catch(() => {})
+      .finally(() => { pending[key] = null; });
+  }
+  return pending[key];
+}
+
+async function take(src, pos) {
+  const key = src + '-' + pos;
+  for (let i = 0; i < 3 && !pool[key].length; i++) await refill(src, pos);
+  const item = pool[key].pop();
+  if (pool[key].length < 2) refill(src, pos);
+  return item;
+}
+
+// ---------- interfaccia ----------
+const $ = id => document.getElementById(id);
+const input = $('definiendum');
+const posButtons = document.querySelectorAll('.pos');
+const srcButtons = document.querySelectorAll('.src');
+let source = 'all';
+let current = null;
+
+function setStatus(msg, isError) {
+  $('status').textContent = msg || '';
+  $('status').classList.toggle('error', !!isError);
+}
+function busy(on) {
+  [...posButtons, ...srcButtons, $('randomWordBtn'), $('clearBtn')].forEach(b => b.disabled = on);
+}
+
+async function generate(posFilter) {
+  const word = input.value.trim();
+  if (!word) return setStatus('Scrivi una parola o premi "Parola casuale".', true);
+  if (source === 'panzini' && posFilter) return setStatus('Il Panzini non indica la categoria: usa "Casuale".', true);
+  busy(true);
+  setStatus('Cerco la definizione…');
+  let pos = posFilter || pick(POS_KEYS);
+  // in "Tutti" il Panzini partecipa solo al pulsante Casuale
+  const list = source !== 'all' ? [source]
+    : (posFilter ? ['wiki', 'tom', 'traina'] : ['wiki', 'tom', 'traina', 'panzini']).sort(() => Math.random() - 0.5);
+  let r;
+  for (const src of list) {
+    r = await take(src, src === 'panzini' ? 'casuale' : pos);
+    if (r) break;
+  }
+  busy(false);
+  if (!r) return setStatus('Il dizionario non risponde. Riprova tra qualche secondo.', true);
+  setStatus('');
+  current = { definiendum: word, definizione: r.definizione, fonte: r.lemma, diz: r.diz, data: new Date().toISOString() };
+  render(current);
+  save([current, ...load()].slice(0, 200));
+}
+
+async function randomWord() {
+  busy(true);
+  setStatus('Cerco una parola…');
+  try {
+    const titles = await fetchCategoryTitles(pick(POS_KEYS));
+    if (!titles.length) throw new Error('vuoto');
+    input.value = pick(titles);
+    setStatus('');
+  } catch (e) {
+    setStatus('Non sono riuscito a pescare una parola. Riprova.', true);
+  }
+  busy(false);
+}
+
+function render(e) {
+  $('cardWord').textContent = e.definiendum;
+  $('cardText').textContent = e.definizione;
+  $('cardLemma').textContent = `(${e.fonte})`;
+  $('cardSrc').textContent = 'Fonte: ' + (e.diz || 'Wikizionario');
+  $('card').classList.add('on');
+}
+
+async function copy(withLemma) {
+  if (!current) return;
+  const t = `${current.definiendum}: ${current.definizione}` + (withLemma ? ` (${current.fonte})` : '');
+  try { await navigator.clipboard.writeText(t); setStatus('Copiato.'); }
+  catch (e) { setStatus('Copia non riuscita.', true); }
+}
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch (e) { return []; }
+}
+function save(list) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
+  renderHistory(list);
+}
+function renderHistory(list = load()) {
+  const box = $('historyList');
+  box.textContent = '';
+  if (!list.length) {
+    box.innerHTML = '<p class="empty">Nessuna voce salvata.</p>';
+    return;
+  }
+  list.forEach((e, i) => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    const p = document.createElement('p');
+    p.textContent = `${e.definiendum}: ${e.definizione} (${e.fonte})`;
+    p.onclick = () => { current = e; render(e); $('card').scrollIntoView({ behavior: 'smooth' }); };
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'Elimina voce');
+    x.onclick = () => { const l = load(); l.splice(i, 1); save(l); };
+    row.append(p, x);
+    box.appendChild(row);
+  });
+}
+
+posButtons.forEach(b => b.onclick = () => generate(b.dataset.pos));
+srcButtons.forEach(b => b.onclick = () => {
+  source = b.dataset.src;
+  srcButtons.forEach(x => x.classList.toggle('on', x === b));
+});
+$('randomWordBtn').onclick = randomWord;
+$('clearBtn').onclick = () => { input.value = ''; current = null; $('card').classList.remove('on'); setStatus(''); };
+$('copyWithSource').onclick = () => copy(true);
+$('copyClean').onclick = () => copy(false);
+$('clearHistory').onclick = () => { if (confirm('Svuotare tutto lo storico?')) save([]); };
+input.onkeydown = e => { if (e.key === 'Enter') generate(''); };
+renderHistory();
+refill('wiki', pick(POS_KEYS));
+refill('tom', pick(POS_KEYS));
+</script>
+</body>
+</html>
